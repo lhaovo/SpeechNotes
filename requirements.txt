@@ -1,0 +1,44 @@
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+pydantic==2.5.0
+requests>=2.32.2
+
+# 音频处理
+pydub==0.25.1
+
+# 深度学习
+torch==2.1.1
+torchaudio==2.1.1
+
+# 3D-Speaker依赖
+numba==0.56.2
+numpy==1.23.5
+fastcluster==1.2.6
+datasets>=3.1.0
+umap-learn
+modelscope
+transformers
+hdbscan
+opencv-python
+python_speech_features
+onnxruntime-gpu
+simplejson
+sortedcontainers
+addict
+
+# 存储服务依赖
+minio>=7.2.0,<8.0.0
+
+# 其他依赖
+scipy>=1.9.0,<2.0.0
+librosa>=0.10.0,<1.0.0
+soundfile>=0.12.0,<1.0.0
+
+# FFmpeg 支持（可选，用于音频格式转换）
+# 注意：需要系统安装 ffmpeg
+
+# 异步并发处理依赖
+aiohttp>=3.8.0
+aiofiles>=23.0.0
+uvloop>=0.17.0  # 更快的异步事件循环 

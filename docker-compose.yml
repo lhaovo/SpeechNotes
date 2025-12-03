@@ -1,0 +1,30 @@
+services:
+  voice:
+    image: voice:latest
+    container_name: voice
+    ports:
+      - "8379:8379"
+    environment:
+      - ASR_API_URL=${ASR_API_URL:-https://api.siliconflow.cn/v1/audio/transcriptions}
+      - ASR_API_KEY=${ASR_API_KEY:-}
+      - ASR_MODEL=${ASR_MODEL:-FunAudioLLM/SenseVoiceSmall}
+      - ENABLE_OVERLAP=false
+      - HF_ACCESS_TOKEN=
+    volumes:
+      - ./logs:/app/logs
+      - ./temp:/app/temp
+      - ./models:/app/models  # 可选：挂载预训练模型目录
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: unless-stopped
+    networks:
+      - voice-network
+
+networks:
+  voice-network:
+    driver: bridge 
