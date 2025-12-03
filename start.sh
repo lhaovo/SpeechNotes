@@ -23,7 +23,9 @@ pip3 install -r requirements.txt
 # 检查环境变量文件
 if [ -f ".env" ]; then
     echo "📋 加载 .env 文件..."
-    export $(cat .env | grep -v '^#' | xargs)
+    set -a
+    source .env
+    set +a
 fi
 
 # 设置默认值

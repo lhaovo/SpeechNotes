@@ -42,15 +42,24 @@ const Sidebar = ({ historyFiles, currentFileId, onLoadSession, onResetSession, i
             </div>
             {historyFiles.length > 0 ? (
                 <div className="flex flex-col gap-2">
-                    {historyFiles.map(file => (
+                    {historyFiles.map((file, index) => (
                         <div 
-                            key={file.file_name}
+                            key={file.session_id || file.file_name || `history-${index}`}
                             className={`flex items-center gap-3 p-3 rounded-lg cursor-pointer transition-colors ${
                                 currentFileId === file.file_name 
                                     ? 'bg-primary text-white' 
                                     : 'hover:bg-slate-800 text-slate-300'
                             }`}
-                            onClick={() => onLoadSession(file)}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                console.log('Sidebar item clicked:', file);
+                                if (onLoadSession) {
+                                    onLoadSession(file);
+                                } else {
+                                    console.error('onLoadSession is not defined');
+                                }
+                            }}
                         >
                             <Music className="h-4 w-4 shrink-0" />
                             <div className="flex-1 min-w-0">

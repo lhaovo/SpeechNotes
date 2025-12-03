@@ -6,6 +6,16 @@
 import os
 import uvicorn
 import logging
+from pathlib import Path
+from dotenv import load_dotenv
+
+# 在导入应用之前先加载.env文件
+env_path = Path(__file__).parent / '.env'
+if env_path.exists():
+    load_dotenv(env_path)
+    print(f"✅ 已加载环境变量文件: {env_path}")
+else:
+    print(f"⚠️  未找到.env文件: {env_path}")
 
 # 在导入应用之前先设置日志配置
 from app.core.logging import setup_logging

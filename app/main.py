@@ -11,6 +11,7 @@ import os
 
 from .core.logging import setup_logging
 from .api.routes import router
+from .core.database import init_db
 
 # 设置日志
 setup_logging()
@@ -38,6 +39,19 @@ if os.path.exists(frontend_path):
 
 # 注册路由
 app.include_router(router)
+
+@app.on_event("startup")
+async def startup_event():
+    """应用启动时初始化数据库和存储服务"""
+    try:
+        await init_db()
+        print("✅ 数据库初始化成功")
+    except Exception as e:
+        print(f"⚠️ 数据库初始化失败: {e}")
+    
+    # 初始化音频存储服务
+    from .api.routes import init_audio_storage_service
+    init_audio_storage_service()
 
 if __name__ == "__main__":
     from .core.config import settings

@@ -3,6 +3,7 @@ uvicorn[standard]==0.24.0
 python-multipart==0.0.6
 pydantic==2.5.0
 requests>=2.32.2
+python-dotenv>=1.0.0
 
 # 音频处理
 pydub==0.25.1
@@ -18,7 +19,7 @@ fastcluster==1.2.6
 datasets>=3.1.0
 umap-learn
 modelscope
-transformers
+transformers>=4.30.0,<4.41.0
 hdbscan
 opencv-python
 python_speech_features
@@ -41,4 +42,8 @@ soundfile>=0.12.0,<1.0.0
 # 异步并发处理依赖
 aiohttp>=3.8.0
 aiofiles>=23.0.0
-uvloop>=0.17.0  # 更快的异步事件循环 
+uvloop>=0.17.0  # 更快的异步事件循环
+
+# 数据库依赖
+sqlalchemy>=2.0.0
+aiosqlite>=0.19.0  # SQLite异步支持 

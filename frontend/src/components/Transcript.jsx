@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { formatTime, getSpeakerColor } from '../utils/helpers';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from './ui/select';
@@ -9,6 +9,9 @@ import { Input } from './ui/input';
 const Transcript = ({ segments, speakerFilter, setSpeakerFilter, speakers, onExport, onPlaySegment, speakerNames, onUpdateSpeakerName, getSpeakerDisplayName }) => {
     const [editingSpeaker, setEditingSpeaker] = useState(null);
     const [editingName, setEditingName] = useState('');
+    const contentRef = useRef(null);
+    const inputRef = useRef(null);
+    const scrollPositionRef = useRef(0);
 
     const filteredSegments = useMemo(() => {
         if (!segments) return [];
@@ -18,9 +21,55 @@ const Transcript = ({ segments, speakerFilter, setSpeakerFilter, speakers, onExp
 
     const startEditing = (speaker, e) => {
         e.stopPropagation();
+        e.preventDefault();
+        // 保存当前滚动位置
+        if (contentRef.current) {
+            scrollPositionRef.current = contentRef.current.scrollTop;
+        }
         setEditingSpeaker(speaker);
         setEditingName(getSpeakerDisplayName(speaker));
     };
+
+    // 当编辑状态改变时，恢复滚动位置并聚焦输入框
+    useEffect(() => {
+        if (editingSpeaker && contentRef.current) {
+            // 先立即恢复滚动位置，阻止任何自动滚动
+            if (contentRef.current) {
+                contentRef.current.scrollTop = scrollPositionRef.current;
+            }
+            
+            // 使用双重 requestAnimationFrame 和 setTimeout 确保在 DOM 完全更新后执行
+            requestAnimationFrame(() => {
+                requestAnimationFrame(() => {
+                    // 再次确保滚动位置
+                    if (contentRef.current) {
+                        contentRef.current.scrollTop = scrollPositionRef.current;
+                    }
+                    // 延迟聚焦，避免触发滚动
+                    setTimeout(() => {
+                        if (inputRef.current && contentRef.current) {
+                            // 在聚焦前再次确保滚动位置
+                            contentRef.current.scrollTop = scrollPositionRef.current;
+                            // 使用 preventScroll 选项（如果支持）
+                            try {
+                                inputRef.current.focus({ preventScroll: true });
+                            } catch (e) {
+                                // 如果不支持 preventScroll，使用普通 focus
+                                inputRef.current.focus();
+                            }
+                            inputRef.current.select();
+                            // 聚焦后再次确保滚动位置
+                            setTimeout(() => {
+                                if (contentRef.current) {
+                                    contentRef.current.scrollTop = scrollPositionRef.current;
+                                }
+                            }, 0);
+                        }
+                    }, 10);
+                });
+            });
+        }
+    }, [editingSpeaker]);
 
     const saveEditing = () => {
         if (editingName.trim() && editingSpeaker) {
@@ -59,7 +108,7 @@ const Transcript = ({ segments, speakerFilter, setSpeakerFilter, speakers, onExp
                 </div>
             </CardHeader>
 
-            <CardContent className="flex-1 overflow-y-auto p-0">
+            <CardContent ref={contentRef} className="flex-1 overflow-y-auto p-0">
                 {filteredSegments.length > 0 ? (
                     <div className="flex flex-col divide-y">
                         {filteredSegments.map((segment, index) => (
@@ -73,13 +122,26 @@ const Transcript = ({ segments, speakerFilter, setSpeakerFilter, speakers, onExp
                                     {editingSpeaker === segment.speaker ? (
                                         <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                             <Input 
+                                                ref={inputRef}
                                                 value={editingName}
                                                 onChange={(e) => setEditingName(e.target.value)}
                                                 className="h-7 text-sm w-32"
-                                                autoFocus
+                                                style={{ scrollMargin: 0 }}
                                                 onKeyDown={(e) => {
                                                     if (e.key === 'Enter') saveEditing();
                                                     if (e.key === 'Escape') cancelEditing();
+                                                }}
+                                                onFocus={(e) => {
+                                                    // 立即恢复滚动位置，阻止自动滚动
+                                                    if (contentRef.current) {
+                                                        contentRef.current.scrollTop = scrollPositionRef.current;
+                                                    }
+                                                }}
+                                                onMouseDown={(e) => {
+                                                    // 在鼠标按下时也保持滚动位置
+                                                    if (contentRef.current) {
+                                                        contentRef.current.scrollTop = scrollPositionRef.current;
+                                                    }
                                                 }}
                                             />
                                             <Button size="icon" variant="ghost" className="h-6 w-6" onClick={saveEditing}>

@@ -85,53 +85,69 @@ const App = () => {
 
     const loadHistory = async () => {
         try {
-            const res = await fetch(`${API_BASE}/storage/user/${userId}/files?file_type=metadata`);
+            const res = await fetch(`${API_BASE}/get_records?user_id=${userId}&skip=0&limit=100`);
             if (res.ok) {
                 const data = await res.json();
-                const files = (data.files || []).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-                setHistoryFiles(files);
-                if (!audioData && files.length > 0) {
-                    loadSession(files[0]);
+                console.log('加载历史记录:', data);
+                const records = (data.records || []).map(record => ({
+                    file_name: record.file_name,
+                    session_id: record.session_id,
+                    upload_time: record.upload_time,
+                    created_at: record.created_at,
+                    file_path: null // 数据库记录不需要file_path，使用session_id加载
+                })).sort((a, b) => {
+                    if (!a.created_at || !b.created_at) return 0;
+                    return new Date(b.created_at) - new Date(a.created_at);
+                });
+                setHistoryFiles(records);
+                console.log('处理后的历史记录:', records);
+                if (!audioData && records.length > 0) {
+                    loadSession(records[0]);
                 }
+            } else {
+                const errorText = await res.text();
+                console.error('加载历史记录失败:', res.status, errorText);
+                showToastMessage(`加载历史记录失败: ${res.status}`, 'destructive');
             }
         } catch (error) {
             console.error('History load failed', error);
-            showToastMessage('加载历史记录失败', 'destructive');
+            showToastMessage(`加载历史记录失败: ${error.message}`, 'destructive');
         }
     };
 
     const loadSession = async (file) => {
-        if (currentFileId === file.file_name) return;
+        console.log('loadSession called with:', file);
+        if (currentFileId === file.file_name) {
+            console.log('文件已加载，跳过');
+            return;
+        }
         try {
             setCurrentFileId(file.file_name);
-            const res = await fetch(file.file_path);
-            if (!res.ok) throw new Error('Failed to load session');
-            
-            const metadata = await res.json();
-            
-            let originAudio = metadata.origin_audio_file || '';
-            if (!originAudio) {
-                const filesRes = await fetch(`${API_BASE}/storage/user/${userId}/files?file_type=original`);
-                if (filesRes.ok) {
-                    const filesData = await filesRes.json();
-                    const match = filesData.files.find(f => f.file_name === metadata.file_name);
-                    if (match) originAudio = match.file_path;
-                }
+            const sessionId = file.session_id || file.file_name;
+            console.log('Loading session:', sessionId);
+            const res = await fetch(`${API_BASE}/get_record/${sessionId}`);
+            if (!res.ok) {
+                const errorText = await res.text();
+                console.error('加载会话失败:', res.status, errorText);
+                throw new Error(`Failed to load session: ${res.status}`);
             }
+            
+            const record = await res.json();
+            console.log('Loaded record:', record);
 
             setAudioData({
-                origin_audio_file: originAudio,
-                total_duration: metadata.duration,
-                speakers: [...new Set(metadata.segments.map(s => s.speaker))],
-                segments: metadata.segments
+                origin_audio_file: record.origin_audio_file || '',
+                total_duration: record.duration,
+                speakers: [...new Set((record.segments || []).map(s => s.speaker))],
+                segments: record.segments || []
             });
 
-            setSessionTitle(metadata.file_name.replace(/\.[^/.]+$/, ""));
+            setSessionTitle(record.file_name.replace(/\.[^/.]+$/, ""));
             setIsPlaying(false);
             setCurrentTime('00:00');
-            setTotalTime(formatDuration(metadata.duration));
-            setAiAnalysis(null); // 清空AI分析结果
-            showToastMessage(`已加载: ${metadata.file_name}`, 'default');
+            setTotalTime(formatDuration(record.duration));
+            setAiAnalysis(record.ai_analysis_result || null);
+            showToastMessage(`已加载: ${record.file_name}`, 'default');
             
             // 在移动端加载会话后自动关闭侧边栏
             if (window.innerWidth < 1024) {
@@ -139,8 +155,8 @@ const App = () => {
             }
 
         } catch (error) {
-            console.error(error);
-            showToastMessage('加载会话失败', 'destructive');
+            console.error('loadSession error:', error);
+            showToastMessage(`加载会话失败: ${error.message}`, 'destructive');
         }
     };
 
@@ -211,6 +227,41 @@ const App = () => {
             const data = await res.json();
             setAudioData(data);
             setSessionTitle(file.name.replace(/\.[^/.]+$/, ""));
+            
+            setProgress(75);
+            setProgressText('保存记录到数据库...');
+            
+            // 保存记录到数据库（如果后端返回了metadata）
+            if (data.metadata && data.session_id) {
+                try {
+                    const fullText = data.segments.map(seg => seg.text).join('\n');
+                    console.log('准备保存记录到数据库:', { session_id: data.session_id, metadata: data.metadata });
+                    
+                    const saveRes = await fetch(`${API_BASE}/save_record`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            metadata: data.metadata,
+                            full_text: fullText,
+                            origin_audio_file: data.origin_audio_file
+                        })
+                    });
+                    
+                    if (saveRes.ok) {
+                        const saveData = await saveRes.json();
+                        console.log('保存记录成功:', saveData);
+                    } else {
+                        const errorText = await saveRes.text();
+                        console.error('保存记录到数据库失败:', saveRes.status, errorText);
+                        showToastMessage('保存记录到数据库失败', 'destructive');
+                    }
+                } catch (saveError) {
+                    console.error('保存记录到数据库失败:', saveError);
+                    showToastMessage(`保存记录失败: ${saveError.message}`, 'destructive');
+                }
+            } else {
+                console.warn('后端未返回metadata或session_id，无法保存到数据库', { has_metadata: !!data.metadata, has_session_id: !!data.session_id });
+            }
             
             await loadHistory();
             if (historyFiles.length > 0) setCurrentFileId(historyFiles[0].file_name);
@@ -366,6 +417,26 @@ const App = () => {
                                 totalTime={totalTime}
                                 onTimeUpdate={handleTimeUpdate}
                                 onEnded={() => setIsPlaying(false)}
+                                userId={userId}
+                                onAudioLoad={(audioUrl) => {
+                                    if (audioRef.current) {
+                                        audioRef.current.src = audioUrl;
+                                        audioRef.current.load();
+                                        setIsPlaying(false);
+                                        setCurrentTime('00:00');
+                                        
+                                        // 等待音频元数据加载后更新总时长
+                                        audioRef.current.addEventListener('loadedmetadata', () => {
+                                            if (audioRef.current) {
+                                                setTotalTime(formatTime(audioRef.current.duration || 0));
+                                            }
+                                        }, { once: true });
+                                        
+                                        if (audioUrl) {
+                                            showToastMessage('音频已加载', 'default');
+                                        }
+                                    }
+                                }}
                             />
                             <Transcript 
                                 segments={audioData?.segments}

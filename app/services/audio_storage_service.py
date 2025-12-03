@@ -23,10 +23,15 @@ class AudioStorageService:
         self.bucket = settings.MINIO_BUCKET
         
     def _generate_user_date_based_path(self, user_id: str, file_type: str, 
-                                     date: str, time: str, filename: str = None) -> str:
+                                     date: str, time: str, filename: str = None, 
+                                     original_extension: str = None) -> str:
         """生成基于用户ID和日期的文件路径"""
         if file_type == "original":
-            return f"user_{user_id}/original/{date}/{time}_{filename or 'original'}.wav"
+            if original_extension:
+                ext = original_extension if original_extension.startswith('.') else f'.{original_extension}'
+            else:
+                ext = '.wav'
+            return f"user_{user_id}/original/{date}/{time}_{filename or 'original'}{ext}"
         elif file_type == "segment":
             return f"user_{user_id}/segments/{date}/{time}_speaker_{filename}.wav"
         elif file_type == "metadata":
@@ -43,19 +48,27 @@ class AudioStorageService:
     
     def save_original_audio(self, audio_file_path: str, user_id: str, 
                            original_filename: str = None) -> str:
-        """保存原始音频到用户日期目录"""
+        """保存原始音频到用户日期目录（保持原始格式）"""
         try:
             if not os.path.exists(audio_file_path):
                 raise FileUploadError(f"音频文件不存在: {audio_file_path}")
             
             date, time = self._generate_date_time()
             filename = original_filename or "original"
+            original_extension = None
+            
             if original_filename:
-                # 移除文件扩展名，避免重复
-                filename = Path(original_filename).stem
+                # 保留原始文件扩展名
+                path_obj = Path(original_filename)
+                filename = path_obj.stem
+                original_extension = path_obj.suffix
+            else:
+                # 如果没有提供原始文件名，从文件路径获取扩展名
+                path_obj = Path(audio_file_path)
+                original_extension = path_obj.suffix
             
             object_name = self._generate_user_date_based_path(
-                user_id, "original", date, time, filename
+                user_id, "original", date, time, filename, original_extension
             )
             
             # 上传到存储
@@ -219,14 +232,48 @@ class AudioStorageService:
             logger.error(f"保存元数据失败: {e}")
             raise FileUploadError(f"保存元数据失败: {e}")
     
-    def get_user_files(self, user_id: str, file_type: str = None) -> List[str]:
-        """获取指定用户的所有文件"""
+    def get_user_files(self, user_id: str, file_type: str = None) -> List[Dict]:
+        """获取指定用户的所有文件，返回详细信息"""
         try:
             prefix = f"user_{user_id}/"
             if file_type:
                 prefix += f"{file_type}/"
             
-            files = self.storage.list_files(prefix=prefix)
+            file_paths = self.storage.list_files(prefix=prefix)
+            files = []
+            
+            for file_path in file_paths:
+                try:
+                    # 从文件路径提取文件名
+                    file_name = file_path.split('/')[-1]
+                    
+                    # 获取文件URL
+                    file_url = self.storage.get_file_url(file_path, expires=settings.URL_EXPIRES if settings.URL_EXPIRES > 0 else None)
+                    
+                    # 获取文件大小
+                    file_size = self.storage.get_file_size(file_path)
+                    
+                    # 获取文件修改时间
+                    try:
+                        if hasattr(self.storage, 'client') and hasattr(self.storage, 'bucket'):
+                            stat = self.storage.client.stat_object(self.storage.bucket, file_path)
+                            created_at = stat.last_modified.isoformat() if hasattr(stat, 'last_modified') and stat.last_modified else None
+                        else:
+                            created_at = None
+                    except Exception:
+                        created_at = None
+                    
+                    files.append({
+                        "file_name": file_name,
+                        "file_path": file_path,
+                        "file_url": file_url,
+                        "file_size": file_size,
+                        "created_at": created_at
+                    })
+                except Exception as e:
+                    logger.warning(f"处理文件 {file_path} 失败: {e}")
+                    continue
+            
             logger.debug(f"获取用户 {user_id} 的 {file_type or '所有'} 文件: {len(files)} 个")
             return files
             
